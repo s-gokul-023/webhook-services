@@ -23,3 +23,10 @@ def register_endpoint(data: EndpointCreate):
     new_id = cursor.lastrowid
     conn.close()
     return {"id": new_id, "url": data.url}
+
+@app.get("/endpoints")
+def list_endpoints():
+    conn = get_connection()
+    rows = conn.execute("SELECT * FROM endpoints").fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
