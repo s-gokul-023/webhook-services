@@ -1,4 +1,5 @@
-from fastapi import FastAPI
+import json
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from database import get_connection, create_tables
 
@@ -30,3 +31,31 @@ def list_endpoints():
     rows = conn.execute("SELECT * FROM endpoints").fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+@app.delete("/endpoints/{endpoint_id}")
+def delete_endpoint(endpoint_id: int):
+    conn = get_connection()
+    cursor = conn.execute("DELETE FROM endpoints WHERE id = ?", (endpoint_id,))
+    conn.commit()
+    conn.close()
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Endpoint not found")
+    return {"deleted": endpoint_id}
+
+
+class EventCreate(BaseModel):
+    type: str
+    payload: dict
+
+
+@app.post("/events")
+def create_event(data: EventCreate):
+    conn = get_connection()
+    cursor = conn.execute(
+        "INSERT INTO events (type, payload) VALUES (?, ?)",
+        (data.type, json.dumps(data.payload)),
+    )
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+    return {"id": new_id, "type": data.type}
