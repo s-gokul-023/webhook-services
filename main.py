@@ -1,3 +1,4 @@
+import requests
 import json
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -47,7 +48,6 @@ class EventCreate(BaseModel):
     type: str
     payload: dict
 
-
 @app.post("/events")
 def create_event(data: EventCreate):
     conn = get_connection()
@@ -57,5 +57,21 @@ def create_event(data: EventCreate):
     )
     conn.commit()
     new_id = cursor.lastrowid
+    endpoints = conn.execute(
+        "SELECT * FROM endpoints WHERE is_active = 1"
+    ).fetchall()
     conn.close()
-    return {"id": new_id, "type": data.type}
+
+    results = []
+    for ep in endpoints:
+        try:
+            response = requests.post(
+                ep["url"],
+                json={"type": data.type, "payload": data.payload},
+                timeout=5,
+            )
+            results.append({"endpoint_id": ep["id"], "status": response.status_code})
+        except requests.RequestException as e:
+            results.append({"endpoint_id": ep["id"], "status": "failed", "error": str(e)})
+
+    return {"id": new_id, "type": data.type, "deliveries": results}
